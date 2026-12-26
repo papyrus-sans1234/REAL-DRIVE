@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>REAL DRIVE — Racing Simulator</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+  </script>
+</head>
+<body>
+  <div id="loading">REAL DRIVE <span>Preparing track…</span></div>
+  <div id="hud">
+    <div class="brand">REAL DRIVE <small>PROTOTYPE 0.1</small></div>
+    <div class="speed"><strong id="speed">000</strong><span>KM/H</span></div>
+    <div class="readouts"><span id="gear">N</span><span id="rpm">IDLE</span><span id="surface">ASPHALT</span></div>
+    <div class="help" id="help">W / ↑ ACCELERATE　 S / ↓ BRAKE　 A D / ← → STEER　 SPACE HANDBRAKE　 R RESET</div>
+  </div>
+  <div id="mobile">
+    <button data-key="ArrowLeft">◀</button><button data-key="ArrowRight">▶</button>
+    <div class="pedals"><button data-key="ArrowDown">BRAKE</button><button data-key="ArrowUp">GAS</button></div>
+  </div>
+  <div id="message">Keep it smooth. Weight transfer matters.</div>
+  <script type="module" src="main.js"></script>
+</body>
+</html>
