@@ -1,19 +1,29 @@
 
 export function createSoundtrack() {
-    const audio = new Audio();
-
-    // PUT YOUR SOUNDTRACK FILENAME HERE LATER
-    audio.src = "./DETERMINATION_OVERDRIVE (1)";
+    const audio = new Audio("./DETERMINATION_OVERDRIVE (1).mp3");
 
     audio.loop = true;
-    audio.volume = 0.4;
+    audio.volume = 0.5;
     audio.preload = "auto";
+
+    audio.addEventListener("canplay", () => {
+        console.log("SOUNDTRACK LOADED!");
+    });
+
+    audio.addEventListener("error", () => {
+        console.error(
+            "SOUNDTRACK ERROR:",
+            audio.error,
+            audio.currentSrc
+        );
+    });
 
     async function start() {
         try {
             await audio.play();
+            console.log("SOUNDTRACK PLAYING!");
         } catch (error) {
-            console.warn("Soundtrack could not start:", error);
+            console.error("PLAYBACK FAILED:", error);
         }
     }
 
@@ -40,10 +50,6 @@ export function createSoundtrack() {
         stop,
         toggleMute,
         setVolume,
-        destroy,
-
-        getAudio() {
-            return audio;
-        }
+        destroy
     };
 }
