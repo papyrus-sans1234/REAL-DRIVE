@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { createCarGarage } from './cars.js';
 import { createRace } from './race.js';
+import { createSoundtrack } from './soundtrack.js';
 
 // =====================================
 // SCENE
@@ -23,13 +24,15 @@ camera.position.set(0, 4.5, 10);
 
 const renderer = new THREE.WebGLRenderer({
     antialias: true,
-    powerPreference: "high-performance"
+    powerPreference: 'high-performance'
 });
 
 renderer.setSize(innerWidth, innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
@@ -48,11 +51,13 @@ scene.add(
     )
 );
 
-const sun = new THREE.DirectionalLight(0xffedcf, 3);
+const sun = new THREE.DirectionalLight(
+    0xffedcf,
+    3
+);
 
 sun.position.set(-90, 130, 70);
 sun.castShadow = true;
-
 sun.shadow.mapSize.set(2048, 2048);
 
 sun.shadow.camera.left = -150;
@@ -81,8 +86,11 @@ ground.receiveShadow = true;
 scene.add(ground);
 
 // =====================================
-// TRACK MATERIALS
+// TRACK
 // =====================================
+
+const roadW = 17;
+const N = 420;
 
 const trackMat = new THREE.MeshStandardMaterial({
     color: 0x292d31,
@@ -99,10 +107,6 @@ const lineMat = new THREE.MeshStandardMaterial({
     roughness: 0.8
 });
 
-// =====================================
-// TRACK CURVE
-// =====================================
-
 const curve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, 0, 0),
     new THREE.Vector3(0, 0, -110),
@@ -116,8 +120,7 @@ const curve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-75, 0, -15)
 ], true, 'centripetal');
 
-const N = 420;
-const roadW = 17;
+// Road geometry
 
 const verts = [];
 const inds = [];
@@ -155,22 +158,25 @@ for (let i = 0; i <= N; i++) {
     }
 }
 
-const geo = new THREE.BufferGeometry();
+const roadGeometry = new THREE.BufferGeometry();
 
-geo.setAttribute(
+roadGeometry.setAttribute(
     'position',
     new THREE.Float32BufferAttribute(verts, 3)
 );
 
-geo.setAttribute(
+roadGeometry.setAttribute(
     'uv',
     new THREE.Float32BufferAttribute(uv, 2)
 );
 
-geo.setIndex(inds);
-geo.computeVertexNormals();
+roadGeometry.setIndex(inds);
+roadGeometry.computeVertexNormals();
 
-const road = new THREE.Mesh(geo, trackMat);
+const road = new THREE.Mesh(
+    roadGeometry,
+    trackMat
+);
 
 road.receiveShadow = true;
 scene.add(road);
@@ -184,13 +190,15 @@ function ribbon(offset, width, material, y = 0.035) {
     const indices = [];
 
     for (let i = 0; i <= N; i++) {
-        const p = curve.getPointAt(i / N);
-        const t = curve.getTangentAt(i / N);
+        const t = i / N;
+
+        const p = curve.getPointAt(t);
+        const tangent = curve.getTangentAt(t);
 
         const side = new THREE.Vector3(
-            -t.z,
+            -tangent.z,
             0,
-            t.x
+            tangent.x
         ).normalize();
 
         for (const s of [-1, 1]) {
@@ -212,17 +220,23 @@ function ribbon(offset, width, material, y = 0.035) {
         }
     }
 
-    const g = new THREE.BufferGeometry();
+    const geometry = new THREE.BufferGeometry();
 
-    g.setAttribute(
+    geometry.setAttribute(
         'position',
-        new THREE.Float32BufferAttribute(positions, 3)
+        new THREE.Float32BufferAttribute(
+            positions,
+            3
+        )
     );
 
-    g.setIndex(indices);
-    g.computeVertexNormals();
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
 
-    const mesh = new THREE.Mesh(g, material);
+    const mesh = new THREE.Mesh(
+        geometry,
+        material
+    );
 
     scene.add(mesh);
 }
@@ -250,15 +264,18 @@ const hillMat = new THREE.MeshStandardMaterial({
     roughness: 1
 });
 
+// Trees
+
 for (let i = 0; i < 100; i++) {
     const t = i / 100;
+
     const p = curve.getPointAt(t);
-    const tan = curve.getTangentAt(t);
+    const tangent = curve.getTangentAt(t);
 
     const side = new THREE.Vector3(
-        -tan.z,
+        -tangent.z,
         0,
-        tan.x
+        tangent.x
     ).normalize();
 
     for (const sign of [-1, 1]) {
@@ -308,6 +325,8 @@ for (let i = 0; i < 100; i++) {
     }
 }
 
+// Distant hills
+
 for (let i = 0; i < 28; i++) {
     const a = i / 28 * Math.PI * 2;
     const r = 250 + Math.random() * 90;
@@ -333,6 +352,12 @@ for (let i = 0; i < 28; i++) {
 }
 
 // =====================================
+// SOUNDTRACK
+// =====================================
+
+const soundtrack = createSoundtrack();
+
+// =====================================
 // PLAYER CAR GARAGE
 // =====================================
 
@@ -343,6 +368,57 @@ let currentVehicle = garage.getCurrentCar();
 let car = currentVehicle.mesh;
 let wheels = currentVehicle.wheels;
 let carStats = currentVehicle.data;
+
+// =====================================
+// PLAYER PHYSICS
+// =====================================
+
+// Start slightly ahead of the opponent spawn area.
+
+const START_PROGRESS = 0.10;
+
+let pos = curve.getPointAt(START_PROGRESS).clone();
+
+let yaw = Math.atan2(
+    curve.getTangentAt(START_PROGRESS).x,
+    curve.getTangentAt(START_PROGRESS).z
+);
+
+let velocity = new THREE.Vector3();
+
+let steer = 0;
+let throttle = 0;
+let brake = 0;
+let handbrake = false;
+
+let engineRpm = 900;
+let gear = 1;
+
+const keys = {};
+
+// =====================================
+// INITIAL CAR TRANSFORM
+// =====================================
+
+function resetCar() {
+    pos = curve.getPointAt(START_PROGRESS).clone();
+
+    velocity.set(0, 0, 0);
+
+    yaw = Math.atan2(
+        curve.getTangentAt(START_PROGRESS).x,
+        curve.getTangentAt(START_PROGRESS).z
+    );
+
+    car.position.copy(pos);
+    car.position.y = 0.02;
+
+    car.rotation.set(0, yaw, 0);
+
+    steer = 0;
+}
+
+resetCar();
 
 // =====================================
 // RACE SYSTEM
@@ -356,6 +432,123 @@ const race = createRace(
 );
 
 let raceTimeScale = 1;
+
+// =====================================
+// START SCREEN
+// =====================================
+
+const startScreen = document.createElement('div');
+
+startScreen.style.cssText = `
+    position:fixed;
+    inset:0;
+    z-index:1000000;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    flex-direction:column;
+    background:rgba(5,10,15,0.88);
+    color:white;
+    font-family:Arial,sans-serif;
+    text-align:center;
+`;
+
+startScreen.innerHTML = `
+    <div style="
+        font-size:clamp(38px,8vw,80px);
+        font-weight:900;
+        letter-spacing:8px;
+        color:#ffffff;
+    ">
+        REAL DRIVE
+    </div>
+
+    <div style="
+        color:#ffcc44;
+        font-size:14px;
+        letter-spacing:5px;
+        margin-top:12px;
+    ">
+        RACING SIMULATOR
+    </div>
+
+    <button id="start-race-button" style="
+        margin-top:40px;
+        padding:18px 42px;
+        background:#b51f25;
+        color:white;
+        border:2px solid white;
+        border-radius:8px;
+        font-size:20px;
+        font-weight:bold;
+        letter-spacing:3px;
+        cursor:pointer;
+    ">
+        START RACE
+    </button>
+
+    <div style="
+        margin-top:18px;
+        color:#aaa;
+        font-size:12px;
+    ">
+        W / S TO DRIVE · A / D TO STEER
+    </div>
+`;
+
+document.body.appendChild(startScreen);
+
+let raceStarted = false;
+
+document
+    .getElementById('start-race-button')
+    .addEventListener('click', async () => {
+        if (raceStarted) return;
+
+        raceStarted = true;
+
+        await soundtrack.start();
+
+        startScreen.style.opacity = '0';
+        startScreen.style.transition = 'opacity 0.5s';
+
+        setTimeout(() => {
+            startScreen.remove();
+        }, 550);
+    });
+
+// =====================================
+// MUSIC BUTTON
+// =====================================
+
+const musicButton = document.createElement('button');
+
+musicButton.textContent = '♫ MUSIC: ON';
+
+musicButton.style.cssText = `
+    position:fixed;
+    top:195px;
+    right:20px;
+    z-index:999999;
+    padding:12px 18px;
+    background:#171d24;
+    color:white;
+    border:2px solid white;
+    border-radius:8px;
+    font-size:14px;
+    font-weight:bold;
+    cursor:pointer;
+`;
+
+document.body.appendChild(musicButton);
+
+musicButton.addEventListener('click', () => {
+    const muted = soundtrack.toggleMute();
+
+    musicButton.textContent = muted
+        ? '♫ MUSIC: OFF'
+        : '♫ MUSIC: ON';
+});
 
 // =====================================
 // GARAGE BUTTON
@@ -393,29 +586,6 @@ garageButton.addEventListener('click', () => {
         resetCar();
     });
 });
-
-// =====================================
-// PLAYER PHYSICS
-// =====================================
-
-let pos = curve.getPointAt(0.02).clone();
-
-let yaw = Math.atan2(
-    curve.getTangentAt(0.02).x,
-    curve.getTangentAt(0.02).z
-);
-
-let velocity = new THREE.Vector3();
-
-let steer = 0;
-let throttle = 0;
-let brake = 0;
-let handbrake = false;
-
-let engineRpm = 900;
-let gear = 1;
-
-const keys = {};
 
 // =====================================
 // KEYBOARD
@@ -470,28 +640,7 @@ document.querySelectorAll('#mobile button').forEach(button => {
 });
 
 // =====================================
-// RESET CAR
-// =====================================
-
-function resetCar() {
-    pos = curve.getPointAt(0.02).clone();
-
-    velocity.set(0, 0, 0);
-
-    yaw = Math.atan2(
-        curve.getTangentAt(0.02).x,
-        curve.getTangentAt(0.02).z
-    );
-
-    car.position.copy(pos);
-    car.position.y = 0.02;
-    car.rotation.set(0, yaw, 0);
-
-    steer = 0;
-}
-
-// =====================================
-// HUD REFERENCES
+// HUD
 // =====================================
 
 const clock = new THREE.Clock();
@@ -505,6 +654,10 @@ const rpmEl = document.querySelector('#rpm');
 // =====================================
 
 function update(dt) {
+    if (!raceStarted) {
+        return;
+    }
+
     const forward = new THREE.Vector3(
         Math.sin(yaw),
         0,
@@ -541,7 +694,7 @@ function update(dt) {
 
     const speedKmh = Math.abs(speed) * 3.6;
 
-    // Selected vehicle steering
+    // Vehicle steering
 
     const baseSteering = carStats.steering || 0.58;
 
@@ -561,7 +714,7 @@ function update(dt) {
         dt
     );
 
-    // Mass affects acceleration and braking.
+    // Mass
 
     const massFactor =
         1350 / Math.max(
@@ -569,7 +722,7 @@ function update(dt) {
             carStats.mass || 1350
         );
 
-    // ACCELERATION
+    // Acceleration
 
     let accel =
         throttle *
@@ -581,12 +734,12 @@ function update(dt) {
         carStats.braking *
         massFactor;
 
-    // DRAG
+    // Drag
 
     accel -= speed * Math.abs(speed) * 0.00095;
     accel -= speed * 0.018;
 
-    // TOP SPEED LIMIT
+    // Top speed
 
     const topSpeed =
         (carStats.topSpeed || 280) / 3.6;
@@ -605,7 +758,7 @@ function update(dt) {
             2.8;
     }
 
-    // HANDBRAKE
+    // Handbrake
 
     if (handbrake) {
         accel -=
@@ -621,7 +774,7 @@ function update(dt) {
         accel * dt
     );
 
-    // GRIP
+    // Grip
 
     const grip = handbrake
         ? 1.5
@@ -638,7 +791,7 @@ function update(dt) {
         lateralCorrection * dt
     );
 
-    // STEERING
+    // Steering
 
     const yawRate =
         (speed / 2.62) * Math.tan(steer);
@@ -649,12 +802,13 @@ function update(dt) {
 
     pos.addScaledVector(velocity, dt);
 
-    // OFF-TRACK SLOWDOWN
+    // Off-track slowdown
 
     let minDist = Infinity;
 
     for (let i = 0; i < 80; i++) {
         const p = curve.getPointAt(i / 80);
+
         const distance = p.distanceTo(pos);
 
         if (distance < minDist) {
@@ -673,7 +827,7 @@ function update(dt) {
         );
     }
 
-    // CAR TRANSFORM
+    // Car transform
 
     car.position.copy(pos);
 
@@ -693,7 +847,7 @@ function update(dt) {
             speed * dt / 0.43;
     });
 
-    // BODY ROLL
+    // Body roll
 
     car.rotation.z = THREE.MathUtils.damp(
         car.rotation.z,
@@ -798,19 +952,21 @@ function animate() {
         0.035
     );
 
-    // Driving physics uses cinematic time scale.
+    // Player physics
+
     update(realDt * raceTimeScale);
 
-    // Race system updates bots, collisions,
-    // lap counter and cinematic camera.
+    // Opponents, collisions, laps and cinematic
 
-    raceTimeScale = race.update(
-        realDt,
-        car,
-        camera,
-        pos,
-        velocity
-    );
+    if (raceStarted) {
+        raceTimeScale = race.update(
+            realDt,
+            car,
+            camera,
+            pos,
+            velocity
+        );
+    }
 
     renderer.render(scene, camera);
 }
@@ -839,7 +995,6 @@ setTimeout(() => {
 
 addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight;
-
     camera.updateProjectionMatrix();
 
     renderer.setSize(
@@ -848,6 +1003,14 @@ addEventListener('resize', () => {
     );
 
     renderer.setPixelRatio(
-        Math.min(devicePixelRatio, 1.65)
+        Math.min(devicePixelRatio, 1.5)
     );
+});
+
+// =====================================
+// CLEANUP
+// =====================================
+
+addEventListener('pagehide', () => {
+    soundtrack.destroy();
 });
