@@ -268,36 +268,40 @@ let car = currentVehicle.mesh;
 let wheels = currentVehicle.wheels;
 let carStats = currentVehicle.data;
 
-// GARAGE BUTTON
+// GARAGE BUTTON — FIXED VISIBILITY
+
 const garageButton = document.createElement('button');
 
-garageButton.textContent = 'CHANGE CAR';
 garageButton.id = 'change-car-button';
+garageButton.textContent = '🚗 CHANGE CAR';
 
-garageButton.style.cssText = `
-  position: fixed;
-  top: 18px;
-  right: 18px;
-  z-index: 30;
-  padding: 12px 16px;
-  border: 1px solid #9fb5c7;
-  border-radius: 8px;
-  background: #111c27;
-  color: white;
-  font: bold 13px Arial;
-  letter-spacing: 1px;
-`;
+Object.assign(garageButton.style, {
+  position: 'fixed',
+  top: '140px',
+  right: '20px',
+  zIndex: '999999',
+  display: 'block',
+  visibility: 'visible',
+  opacity: '1',
+  pointerEvents: 'auto',
+  padding: '16px 22px',
+  border: '2px solid white',
+  borderRadius: '10px',
+  background: '#b51f25',
+  color: 'white',
+  fontSize: '16px',
+  fontWeight: 'bold',
+  cursor: 'pointer'
+});
 
 document.body.appendChild(garageButton);
 
 garageButton.addEventListener('click', () => {
   garage.openGarage(vehicle => {
     currentVehicle = vehicle;
-
     car = vehicle.mesh;
     wheels = vehicle.wheels;
     carStats = vehicle.data;
-
     resetCar();
   });
 });
