@@ -1,6 +1,6 @@
 
 export function createSoundtrack() {
-    const audio = new Audio("./DETERMINATION_OVERDRIVE (1).mp3");
+    const audio = new Audio("./DETERMINATION_OVERDRIVE%20(1).mp3");
 
     audio.loop = true;
     audio.volume = 0.5;
