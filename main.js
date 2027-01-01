@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { createCarGarage } from './cars.js';
 import { createRace } from './race.js';
 import { createSoundtrack } from './soundtrack.js';
+import { createGraphics } from './graphics.js';
 
 // =====================================
 // SCENE
@@ -19,7 +20,6 @@ const camera = new THREE.PerspectiveCamera(
     0.1,
     1600
 );
-
 camera.position.set(0, 4.5, 10);
 
 const renderer = new THREE.WebGLRenderer({
@@ -36,7 +36,6 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
-
 document.body.appendChild(renderer.domElement);
 
 // =====================================
@@ -59,7 +58,6 @@ const sun = new THREE.DirectionalLight(
 sun.position.set(-90, 130, 70);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-
 sun.shadow.camera.left = -150;
 sun.shadow.camera.right = 150;
 sun.shadow.camera.top = 150;
@@ -150,7 +148,6 @@ for (let i = 0; i <= N; i++) {
 
     if (i < N) {
         const a = i * 2;
-
         inds.push(
             a, a + 1, a + 2,
             a + 1, a + 3, a + 2
@@ -268,7 +265,6 @@ const hillMat = new THREE.MeshStandardMaterial({
 
 for (let i = 0; i < 100; i++) {
     const t = i / 100;
-
     const p = curve.getPointAt(t);
     const tangent = curve.getTangentAt(t);
 
@@ -376,7 +372,6 @@ let carStats = currentVehicle.data;
 // Start slightly ahead of the opponent spawn area.
 
 const START_PROGRESS = 0.10;
-
 let pos = curve.getPointAt(START_PROGRESS).clone();
 
 let yaw = Math.atan2(
@@ -402,7 +397,6 @@ const keys = {};
 
 function resetCar() {
     pos = curve.getPointAt(START_PROGRESS).clone();
-
     velocity.set(0, 0, 0);
 
     yaw = Math.atan2(
@@ -432,6 +426,20 @@ const race = createRace(
 );
 
 let raceTimeScale = 1;
+
+// =====================================
+// GRAPHICS SYSTEM
+// =====================================
+
+const graphics = createGraphics({
+    THREE,
+    scene,
+    renderer,
+    camera,
+    road,
+    car,
+    sun
+});
 
 // =====================================
 // START SCREEN
@@ -578,10 +586,11 @@ document.body.appendChild(garageButton);
 garageButton.addEventListener('click', () => {
     garage.openGarage(vehicle => {
         currentVehicle = vehicle;
-
         car = vehicle.mesh;
         wheels = vehicle.wheels;
         carStats = vehicle.data;
+
+        graphics.setVehicle(car);
 
         resetCar();
     });
@@ -968,7 +977,16 @@ function animate() {
         );
     }
 
-    renderer.render(scene, camera);
+    // Graphics effects
+
+    graphics.update(realDt, {
+        car,
+        velocity,
+        speed: velocity.length(),
+        handbrake
+    });
+
+    graphics.render();
 }
 
 animate();
@@ -997,13 +1015,9 @@ addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
 
-    renderer.setSize(
+    graphics.resize(
         innerWidth,
         innerHeight
-    );
-
-    renderer.setPixelRatio(
-        Math.min(devicePixelRatio, 1.5)
     );
 });
 
@@ -1013,4 +1027,5 @@ addEventListener('resize', () => {
 
 addEventListener('pagehide', () => {
     soundtrack.destroy();
+    graphics.dispose();
 });
