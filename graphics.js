@@ -1,6 +1,4 @@
-
 import * as THREE_NS from 'three';
-
 import { EffectComposer } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/ShaderPass.js';
@@ -8,203 +6,93 @@ import { UnrealBloomPass } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/exam
 import { BokehPass } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/BokehPass.js';
 import { Reflector } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/objects/Reflector.js';
 
-// ============================================
-// REAL-DRIVE GRAPHICS ENGINE
-// Three.js 0.160.0
-// ============================================
-
-// MOTION BLUR
-
 const MotionBlurShader = {
     uniforms: {
         tDiffuse: { value: null },
         strength: { value: 0 },
-        resolution: { value: null }
+        resolution: { value: new THREE_NS.Vector2(1, 1) }
     },
-
     vertexShader: `
         varying vec2 vUv;
-
         void main() {
             vUv = uv;
-            gl_Position = projectionMatrix *
-                modelViewMatrix *
-                vec4(position, 1.0);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
     `,
-
     fragmentShader: `
         uniform sampler2D tDiffuse;
         uniform float strength;
         uniform vec2 resolution;
-
         varying vec2 vUv;
-
         void main() {
-            vec2 offset = vec2(
-                0.0,
-                strength / max(resolution.y, 1.0)
-            );
-
-            vec4 color =
-                texture2D(tDiffuse, vUv) * 0.34;
-
-            color +=
-                texture2D(tDiffuse, vUv + offset) * 0.22;
-
-            color +=
-                texture2D(tDiffuse, vUv - offset) * 0.22;
-
-            color +=
-                texture2D(tDiffuse, vUv + offset * 2.0) * 0.11;
-
-            color +=
-                texture2D(tDiffuse, vUv - offset * 2.0) * 0.11;
-
-            gl_FragColor = color;
+            vec2 offset = vec2(0.0, strength / max(resolution.y, 1.0));
+            vec4 c = texture2D(tDiffuse, vUv) * 0.34;
+            c += texture2D(tDiffuse, vUv + offset) * 0.22;
+            c += texture2D(tDiffuse, vUv - offset) * 0.22;
+            c += texture2D(tDiffuse, vUv + offset * 2.0) * 0.11;
+            c += texture2D(tDiffuse, vUv - offset * 2.0) * 0.11;
+            gl_FragColor = c;
         }
     `
 };
-
-// COLOR GRADING
 
 const ColorGradeShader = {
     uniforms: {
         tDiffuse: { value: null },
         saturation: { value: 1.06 },
         contrast: { value: 1.035 },
-        vignette: { value: 0.22 }
+        vignette: { value: 0.18 }
     },
-
     vertexShader: `
         varying vec2 vUv;
-
         void main() {
             vUv = uv;
-            gl_Position = projectionMatrix *
-                modelViewMatrix *
-                vec4(position, 1.0);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
     `,
-
     fragmentShader: `
         uniform sampler2D tDiffuse;
         uniform float saturation;
         uniform float contrast;
         uniform float vignette;
-
         varying vec2 vUv;
-
         void main() {
             vec4 tex = texture2D(tDiffuse, vUv);
-
-            float luma = dot(
-                tex.rgb,
-                vec3(0.2126, 0.7152, 0.0722)
-            );
-
-            vec3 color = mix(
-                vec3(luma),
-                tex.rgb,
-                saturation
-            );
-
+            float luma = dot(tex.rgb, vec3(0.2126, 0.7152, 0.0722));
+            vec3 color = mix(vec3(luma), tex.rgb, saturation);
             color = (color - 0.5) * contrast + 0.5;
-
-            float distanceFromCenter =
-                distance(vUv, vec2(0.5));
-
-            float shade = smoothstep(
-                0.25,
-                0.78,
-                distanceFromCenter
-            ) * vignette;
-
-            color *= 1.0 - shade;
-
+            float d = distance(vUv, vec2(0.5));
+            color *= 1.0 - smoothstep(0.25, 0.78, d) * vignette;
             gl_FragColor = vec4(color, tex.a);
         }
     `
 };
 
-// ============================================
-// TEXTURE GENERATORS
-// ============================================
-
-function makeCanvasTexture(
-    THREE,
-    draw,
-    width = 512,
-    height = 512
-) {
+function canvasTexture(THREE, draw, width = 256, height = 256) {
     const canvas = document.createElement('canvas');
-
     canvas.width = width;
     canvas.height = height;
 
     const ctx = canvas.getContext('2d');
-
     draw(ctx, width, height);
 
     const texture = new THREE.CanvasTexture(canvas);
-
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 2;
 
     return texture;
 }
 
-// ASPHALT TEXTURE
-
-function makeAsphaltTexture(THREE) {
-    return makeCanvasTexture(THREE, (ctx, w, h) => {
-        ctx.fillStyle = '#34383b';
-        ctx.fillRect(0, 0, w, h);
-
-        const image = ctx.getImageData(0, 0, w, h);
-
-        for (let i = 0; i < image.data.length; i += 4) {
-            const noise = Math.random() * 30 - 15;
-
-            image.data[i] = 54 + noise;
-            image.data[i + 1] = 58 + noise;
-            image.data[i + 2] = 61 + noise;
-            image.data[i + 3] = 255;
-        }
-
-        ctx.putImageData(image, 0, 0);
-
-        for (let i = 0; i < 1700; i++) {
-            const x = Math.random() * w;
-            const y = Math.random() * h;
-
-            ctx.fillStyle =
-                Math.random() > 0.5
-                    ? '#72787a55'
-                    : '#11171966';
-
-            ctx.fillRect(
-                x,
-                y,
-                Math.random() * 2 + 0.4,
-                Math.random() * 5 + 1
-            );
-        }
-    });
-}
-
-// ROUGHNESS TEXTURE
-
-function makeRoughnessTexture(THREE) {
-    return makeCanvasTexture(THREE, (ctx, w, h) => {
+function makeAsphalt(THREE) {
+    return canvasTexture(THREE, (ctx, w, h) => {
         const image = ctx.createImageData(w, h);
 
         for (let i = 0; i < image.data.length; i += 4) {
-            const value = 150 + Math.random() * 85;
+            const n = 48 + Math.random() * 18;
 
-            image.data[i] = value;
-            image.data[i + 1] = value;
-            image.data[i + 2] = value;
+            image.data[i] = n;
+            image.data[i + 1] = n + 3;
+            image.data[i + 2] = n + 5;
             image.data[i + 3] = 255;
         }
 
@@ -212,162 +100,98 @@ function makeRoughnessTexture(THREE) {
     });
 }
 
-// PROCEDURAL HDRI-STYLE ENVIRONMENT
+function makeRoughness(THREE) {
+    return canvasTexture(THREE, (ctx, w, h) => {
+        const image = ctx.createImageData(w, h);
 
-function makeEnvironmentTexture(THREE) {
-    const texture = makeCanvasTexture(
-        THREE,
-        (ctx, w, h) => {
-            const sky = ctx.createLinearGradient(
-                0, 0, 0, h
-            );
+        for (let i = 0; i < image.data.length; i += 4) {
+            const n = 150 + Math.random() * 85;
 
-            sky.addColorStop(0, '#344d70');
-            sky.addColorStop(0.38, '#91b2c0');
-            sky.addColorStop(0.56, '#e2d5b5');
-            sky.addColorStop(0.72, '#7d927c');
-            sky.addColorStop(1, '#344d3e');
+            image.data[i] = n;
+            image.data[i + 1] = n;
+            image.data[i + 2] = n;
+            image.data[i + 3] = 255;
+        }
 
-            ctx.fillStyle = sky;
-            ctx.fillRect(0, 0, w, h);
+        ctx.putImageData(image, 0, 0);
+    });
+}
 
-            for (let i = 0; i < 28; i++) {
-                const x = Math.random() * w;
-                const y = Math.random() * h * 0.48;
+function makeEnvironment(THREE) {
+    const texture = canvasTexture(THREE, (ctx, w, h) => {
+        const sky = ctx.createLinearGradient(0, 0, 0, h);
 
-                const radius = 25 + Math.random() * 125;
+        sky.addColorStop(0, '#344d70');
+        sky.addColorStop(0.4, '#91b2c0');
+        sky.addColorStop(0.62, '#d9c9a8');
+        sky.addColorStop(1, '#435c4c');
 
-                const cloud = ctx.createRadialGradient(
-                    x, y, 1,
-                    x, y, radius
-                );
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, w, h);
 
-                cloud.addColorStop(
-                    0,
-                    'rgba(255,255,255,.22)'
-                );
+        for (let i = 0; i < 18; i++) {
+            const x = Math.random() * w;
+            const y = Math.random() * h * 0.48;
+            const r = 18 + Math.random() * 65;
 
-                cloud.addColorStop(
-                    1,
-                    'rgba(255,255,255,0)'
-                );
+            const g = ctx.createRadialGradient(x, y, 1, x, y, r);
 
-                ctx.fillStyle = cloud;
+            g.addColorStop(0, 'rgba(255,255,255,.2)');
+            g.addColorStop(1, 'rgba(255,255,255,0)');
 
-                ctx.fillRect(
-                    x - radius,
-                    y - radius,
-                    radius * 2,
-                    radius * 2
-                );
-            }
-        },
-        512,
-        256
-    );
+            ctx.fillStyle = g;
+            ctx.fillRect(x - r, y - r, r * 2, r * 2);
+        }
+    }, 512, 256);
 
     texture.mapping = THREE.EquirectangularReflectionMapping;
-    texture.colorSpace = THREE.SRGBColorSpace;
 
     return texture;
 }
 
-// GOD RAY TEXTURE
+function makeShadowTexture(THREE) {
+    return canvasTexture(THREE, (ctx, w, h) => {
+        const g = ctx.createRadialGradient(
+            w / 2, h / 2, 2,
+            w / 2, h / 2, w * 0.48
+        );
 
-function makeGodRayTexture(THREE) {
-    return makeCanvasTexture(
-        THREE,
-        (ctx, w, h) => {
-            const gradient = ctx.createLinearGradient(
-                0, 0, 0, h
-            );
+        g.addColorStop(0, 'rgba(0,0,0,.5)');
+        g.addColorStop(0.5, 'rgba(0,0,0,.2)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
 
-            gradient.addColorStop(
-                0,
-                'rgba(255,245,215,.45)'
-            );
-
-            gradient.addColorStop(
-                0.35,
-                'rgba(255,245,215,.18)'
-            );
-
-            gradient.addColorStop(
-                1,
-                'rgba(255,245,215,0)'
-            );
-
-            ctx.fillStyle = gradient;
-            ctx.fillRect(0, 0, w, h);
-
-            const side = ctx.createLinearGradient(
-                0, 0, w, 0
-            );
-
-            side.addColorStop(
-                0,
-                'rgba(255,255,255,0)'
-            );
-
-            side.addColorStop(
-                0.5,
-                'rgba(255,255,255,.55)'
-            );
-
-            side.addColorStop(
-                1,
-                'rgba(255,255,255,0)'
-            );
-
-            ctx.globalCompositeOperation =
-                'destination-in';
-
-            ctx.fillStyle = side;
-            ctx.fillRect(0, 0, w, h);
-        },
-        128,
-        512
-    );
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+    });
 }
 
-// ============================================
-// SAFE CAR MATERIAL UPGRADE
-// ============================================
-
-function upgradeCarMaterials(
-    THREE,
-    root,
-    roughnessMap
-) {
-    if (!root) return;
+function upgradeCarMaterials(THREE, root, roughnessMap) {
+    if (!root || typeof root.traverse !== 'function') return;
 
     root.traverse(object => {
-        if (!object.isMesh || !object.material) {
-            return;
-        }
+        if (!object.isMesh || !object.material) return;
 
-        function upgrade(old) {
-            if (old.userData?.realDriveUpgraded) {
+        const upgrade = old => {
+            if (!old || old.userData?.realDriveUpgraded) {
                 return old;
             }
 
-            // Preserve matte rubber and dark trim.
+            // Preserve tyres and matte rubber materials.
             if (
-                old.roughness !== undefined &&
+                typeof old.roughness === 'number' &&
                 old.roughness > 0.72
             ) {
                 return old;
             }
 
-            // IMPORTANT:
-            // Do not call MeshPhysicalMaterial.copy().
-            // Some source materials contain undefined
-            // properties that cause Vector2.copy crashes.
-
+            // Construct a new physical material.
+            // Never use old.copy() or physical.copy(old).
             const material = new THREE.MeshPhysicalMaterial({
+                name: old.name || 'REAL DRIVE PAINT',
+
                 color: old.color
                     ? old.color.clone()
-                    : new THREE.Color(0xffffff),
+                    : 0xffffff,
 
                 map: old.map || null,
                 alphaMap: old.alphaMap || null,
@@ -377,15 +201,13 @@ function upgradeCarMaterials(
 
                 emissive: old.emissive
                     ? old.emissive.clone()
-                    : new THREE.Color(0x000000),
+                    : 0x000000,
 
                 emissiveMap: old.emissiveMap || null,
+                emissiveIntensity: old.emissiveIntensity ?? 1,
 
-                emissiveIntensity:
-                    old.emissiveIntensity ?? 1,
-
-                metalness: old.metalness ?? 0,
-                roughness: old.roughness ?? 0.5,
+                metalness: old.metalness ?? 0.65,
+                roughness: old.roughness ?? 0.28,
 
                 transparent: old.transparent ?? false,
                 opacity: old.opacity ?? 1,
@@ -397,71 +219,36 @@ function upgradeCarMaterials(
                 depthWrite: old.depthWrite ?? true,
                 depthTest: old.depthTest ?? true,
 
-                wireframe: old.wireframe ?? false,
-
                 vertexColors: old.vertexColors ?? false,
-
                 flatShading: old.flatShading ?? false,
-
-                fog: old.fog ?? true,
+                wireframe: old.wireframe ?? false,
 
                 blending: old.blending ?? THREE.NormalBlending,
 
-                clearcoat: old.transparent ? 0.05 : 0.92,
+                clearcoat: old.transparent ? 0.04 : 0.9,
+                clearcoatRoughness: 0.13,
 
-                clearcoatRoughness: 0.12,
-
-                envMapIntensity: 1.2
+                envMapIntensity: 1.15
             });
-
-            // Preserve texture transforms.
-            for (const key of [
-                'map',
-                'alphaMap',
-                'aoMap',
-                'emissiveMap'
-            ]) {
-                const oldTexture = old[key];
-                const newTexture = material[key];
-
-                if (oldTexture && newTexture) {
-                    newTexture.offset.copy(oldTexture.offset);
-                    newTexture.repeat.copy(oldTexture.repeat);
-                    newTexture.center.copy(oldTexture.center);
-
-                    newTexture.rotation = oldTexture.rotation;
-                    newTexture.wrapS = oldTexture.wrapS;
-                    newTexture.wrapT = oldTexture.wrapT;
-                }
-            }
 
             if (
                 !old.transparent &&
-                old.roughness < 0.55
+                (old.roughness ?? 0.5) < 0.55
             ) {
                 material.roughnessMap = roughnessMap;
             }
 
-            material.name = old.name || 'REAL DRIVE UPGRADED';
-
             material.userData.realDriveUpgraded = true;
-
             material.needsUpdate = true;
 
             return material;
-        }
+        };
 
-        if (Array.isArray(object.material)) {
-            object.material = object.material.map(upgrade);
-        } else {
-            object.material = upgrade(object.material);
-        }
+        object.material = Array.isArray(object.material)
+            ? object.material.map(upgrade)
+            : upgrade(object.material);
     });
 }
-
-// ============================================
-// MAIN GRAPHICS CREATOR
-// ============================================
 
 export function createGraphics({
     THREE,
@@ -472,85 +259,68 @@ export function createGraphics({
     car,
     sun
 }) {
-    const queryQuality =
-        new URLSearchParams(location.search).get('graphics');
+    if (!THREE || !scene || !renderer || !camera) {
+        throw new Error(
+            'REAL-DRIVE graphics: THREE, scene, renderer and camera are required.'
+        );
+    }
 
-    const lowMemory =
-        (navigator.deviceMemory || 4) <= 2;
+    const params = new URLSearchParams(location.search);
+    const requestedQuality = params.get('graphics');
 
-    const quality =
-        queryQuality ||
-        (lowMemory ? 'low' : 'balanced');
+    const lowMemory = (navigator.deviceMemory || 4) <= 2;
 
-    const highQuality = quality === 'high';
+    const quality = ['low', 'balanced', 'high'].includes(requestedQuality)
+        ? requestedQuality
+        : (lowMemory ? 'low' : 'balanced');
 
-    // ========================================
-    // RENDERER SETTINGS
-    // ========================================
+    const high = quality === 'high';
+    const low = quality === 'low';
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-
-    renderer.toneMappingExposure = 1.16;
+    renderer.toneMappingExposure = 1.12;
 
     renderer.shadowMap.enabled = true;
-
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    // ========================================
-    // ENVIRONMENT
-    // ========================================
-
-    const environment = makeEnvironmentTexture(THREE);
+    // HDRI-style environment.
+    const environment = makeEnvironment(THREE);
 
     scene.environment = environment;
-
-    scene.environmentIntensity = 0.8;
-
     scene.background = environment;
 
-    // ========================================
-    // VOLUMETRIC-STYLE FOG
-    // ========================================
+    if ('environmentIntensity' in scene) {
+        scene.environmentIntensity = 0.75;
+    }
 
     scene.fog = new THREE.FogExp2(
         0x9aabb0,
-        highQuality ? 0.00205 : 0.0025
+        high ? 0.002 : 0.0025
     );
 
-    // ========================================
-    // ROAD TEXTURES
-    // ========================================
+    const asphalt = makeAsphalt(THREE);
+    const roughnessMap = makeRoughness(THREE);
 
-    const asphalt = makeAsphaltTexture(THREE);
+    // Roughness is a data texture, not a display-color texture.
+    roughnessMap.colorSpace = THREE.NoColorSpace;
 
-    asphalt.wrapS = THREE.RepeatWrapping;
-    asphalt.wrapT = THREE.RepeatWrapping;
+    for (const texture of [asphalt, roughnessMap]) {
+        texture.wrapS = THREE.RepeatWrapping;
+        texture.wrapT = THREE.RepeatWrapping;
+        texture.repeat.set(1, 1);
+    }
 
-    asphalt.repeat.set(1, 1);
-
-    const roughnessMap = makeRoughnessTexture(THREE);
-
-    roughnessMap.wrapS = THREE.RepeatWrapping;
-    roughnessMap.wrapT = THREE.RepeatWrapping;
-
-    roughnessMap.repeat.set(1, 1);
-
-    if (road && road.isMesh) {
-        const position = road.geometry.attributes.position;
+    // Road material.
+    if (road?.isMesh && road.geometry) {
         const uv = road.geometry.attributes.uv;
 
         if (uv) {
-            for (let i = 0; i < uv.count; i += 2) {
-                const v =
-                    i / Math.max(2, uv.count - 2) * 45;
+            for (let i = 0; i < uv.count; i++) {
+                const u = uv.getX(i);
+                const v = uv.getY(i);
 
-                uv.setXY(i, 0, v);
-
-                if (i + 1 < uv.count) {
-                    uv.setXY(i + 1, 1, v);
-                }
+                uv.setXY(i, u, v * 45);
             }
 
             uv.needsUpdate = true;
@@ -559,48 +329,17 @@ export function createGraphics({
         road.material = new THREE.MeshStandardMaterial({
             color: 0xffffff,
             map: asphalt,
-            roughness: 0.9,
+            roughness: 0.92,
             roughnessMap,
             bumpMap: asphalt,
-            bumpScale: 0.045,
-            metalness: 0.08
+            bumpScale: 0.025,
+            metalness: 0.04
         });
 
         road.material.needsUpdate = true;
-
-        // Subtle surface displacement.
-
-        if (
-            position &&
-            !road.geometry.userData.realDriveDisplaced
-        ) {
-            for (let i = 0; i < position.count; i++) {
-                const x = position.getX(i);
-                const z = position.getZ(i);
-
-                const ripple =
-                    Math.sin(x * 2.7 + z * 0.9) *
-                    Math.cos(z * 2.1 - x * 0.4) *
-                    0.008;
-
-                position.setY(
-                    i,
-                    position.getY(i) + ripple
-                );
-            }
-
-            position.needsUpdate = true;
-
-            road.geometry.computeVertexNormals();
-
-            road.geometry.userData.realDriveDisplaced = true;
-        }
     }
 
-    // ========================================
-    // VEHICLE MATERIALS
-    // ========================================
-
+    // Car material upgrades.
     let currentCar = null;
 
     function setVehicle(nextCar) {
@@ -617,42 +356,8 @@ export function createGraphics({
 
     setVehicle(car);
 
-    // ========================================
-    // AMBIENT OCCLUSION APPROXIMATION
-    // ========================================
-
-    const shadowTexture = makeCanvasTexture(
-        THREE,
-        (ctx, w, h) => {
-            const gradient = ctx.createRadialGradient(
-                w / 2,
-                h / 2,
-                2,
-                w / 2,
-                h / 2,
-                w * 0.48
-            );
-
-            gradient.addColorStop(
-                0,
-                'rgba(0,0,0,.55)'
-            );
-
-            gradient.addColorStop(
-                0.45,
-                'rgba(0,0,0,.25)'
-            );
-
-            gradient.addColorStop(
-                1,
-                'rgba(0,0,0,0)'
-            );
-
-            ctx.fillStyle = gradient;
-
-            ctx.fillRect(0, 0, w, h);
-        }
-    );
+    // Contact shadow.
+    const shadowTexture = makeShadowTexture(THREE);
 
     const contactShadow = new THREE.Mesh(
         new THREE.PlaneGeometry(3.8, 5.4),
@@ -660,25 +365,34 @@ export function createGraphics({
         new THREE.MeshBasicMaterial({
             map: shadowTexture,
             transparent: true,
-            opacity: 0.62,
+            opacity: 0.58,
             depthWrite: false,
             toneMapped: false
         })
     );
 
     contactShadow.rotation.x = -Math.PI / 2;
-
     contactShadow.position.y = 0.028;
-
     contactShadow.renderOrder = 2;
 
     scene.add(contactShadow);
 
-    // ========================================
-    // GOD RAYS
-    // ========================================
+    // God-ray approximation.
+    const rayTexture = canvasTexture(
+        THREE,
+        (ctx, w, h) => {
+            const g = ctx.createLinearGradient(0, 0, 0, h);
 
-    const rayTexture = makeGodRayTexture(THREE);
+            g.addColorStop(0, 'rgba(255,245,215,.36)');
+            g.addColorStop(0.4, 'rgba(255,245,215,.13)');
+            g.addColorStop(1, 'rgba(255,245,215,0)');
+
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, w, h);
+        },
+        64,
+        256
+    );
 
     const rayGroup = new THREE.Group();
 
@@ -686,72 +400,54 @@ export function createGraphics({
         map: rayTexture,
         color: 0xffedcf,
         transparent: true,
-        opacity: highQuality ? 0.15 : 0.085,
+        opacity: high ? 0.13 : 0.07,
         depthWrite: false,
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
         toneMapped: false
     });
 
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 3; i++) {
         const ray = new THREE.Mesh(
             new THREE.PlaneGeometry(
-                15 + i * 8,
-                100 + i * 18
+                16 + i * 9,
+                90 + i * 16
             ),
             rayMaterial
         );
 
         ray.position.set(
-            (i - 1.5) * 8,
-            28 + i * 2,
-            -55 - i * 5
+            (i - 1) * 13,
+            25 + i * 2,
+            -60
         );
 
-        ray.rotation.z = (i - 1.5) * 0.12;
+        ray.rotation.z = (i - 1) * 0.13;
 
         rayGroup.add(ray);
     }
 
     scene.add(rayGroup);
 
-    // ========================================
-    // PARTICLE SYSTEM
-    // ========================================
+    // Particle system.
+    const particleCount = low ? 24 : 48;
 
-    const particleCount =
-        quality === 'low' ? 36 : 72;
+    const particlePositions = new Float32Array(
+        particleCount * 3
+    );
 
-    const particlePositions =
-        new Float32Array(particleCount * 3);
-
-    const particleLife =
-        new Float32Array(particleCount);
-
-    const particleGeometry =
-        new THREE.BufferGeometry();
+    const particleGeometry = new THREE.BufferGeometry();
 
     particleGeometry.setAttribute(
         'position',
-        new THREE.BufferAttribute(
-            particlePositions,
-            3
-        )
-    );
-
-    particleGeometry.setAttribute(
-        'aLife',
-        new THREE.BufferAttribute(
-            particleLife,
-            1
-        )
+        new THREE.BufferAttribute(particlePositions, 3)
     );
 
     const particleMaterial = new THREE.PointsMaterial({
         color: 0xc7c9c5,
-        size: 0.72,
+        size: 0.55,
         transparent: true,
-        opacity: 0.38,
+        opacity: 0.35,
         depthWrite: false,
         sizeAttenuation: true
     });
@@ -765,13 +461,14 @@ export function createGraphics({
 
     scene.add(particles);
 
-    let particleCursor = 0;
+    const particleLife = new Float32Array(particleCount);
 
-    const particleVelocities =
-        Array.from(
-            { length: particleCount },
-            () => new THREE.Vector3()
-        );
+    const particleVelocity = Array.from(
+        { length: particleCount },
+        () => new THREE.Vector3()
+    );
+
+    let particleCursor = 0;
 
     function spawnParticle(position, velocity) {
         const i = particleCursor++ % particleCount;
@@ -782,49 +479,50 @@ export function createGraphics({
 
         particleLife[i] = 1;
 
-        particleVelocities[i]
-            .copy(velocity)
-            .multiplyScalar(-0.12);
+        particleVelocity[i]
+            .copy(velocity || new THREE.Vector3())
+            .multiplyScalar(-0.1);
 
-        particleVelocities[i].y +=
-            0.8 + Math.random() * 0.7;
+        particleVelocity[i].y +=
+            0.45 + Math.random() * 0.45;
     }
 
-    // ========================================
-    // POST PROCESSING
-    // ========================================
-
+    // Post-processing.
     const pixelRatio = Math.min(
         window.devicePixelRatio || 1,
-        highQuality ? 1.5 : 1.15
+        low ? 0.8 : (high ? 1.35 : 1)
     );
 
     const composer = new EffectComposer(renderer);
 
     composer.setPixelRatio(pixelRatio);
 
-    composer.setSize(innerWidth, innerHeight);
+    composer.setSize(
+        window.innerWidth,
+        window.innerHeight
+    );
 
     composer.addPass(
         new RenderPass(scene, camera)
     );
 
-    // DEPTH OF FIELD
-
+    // Depth of field.
     let bokehPass = null;
 
-    if (highQuality) {
+    if (high) {
         bokehPass = new BokehPass(
             scene,
             camera,
             {
                 focus: 24,
-                aperture: 0.000012,
-                maxblur: 0.0035,
+                aperture: 0.00001,
+                maxblur: 0.0025,
+
                 width: Math.max(
                     1,
                     Math.floor(innerWidth * pixelRatio)
                 ),
+
                 height: Math.max(
                     1,
                     Math.floor(innerHeight * pixelRatio)
@@ -835,8 +533,7 @@ export function createGraphics({
         composer.addPass(bokehPass);
     }
 
-    // MOTION BLUR
-
+    // Motion blur.
     const motionBlurPass = new ShaderPass(
         MotionBlurShader
     );
@@ -848,41 +545,37 @@ export function createGraphics({
 
     composer.addPass(motionBlurPass);
 
-    // COLOR GRADING
-
+    // Color grading.
     const colorGradePass = new ShaderPass(
         ColorGradeShader
     );
 
     composer.addPass(colorGradePass);
 
-    // NEON BLOOM
-
+    // Neon bloom.
     const bloomPass = new UnrealBloomPass(
         new THREE.Vector2(
             innerWidth * pixelRatio,
             innerHeight * pixelRatio
         ),
-        highQuality ? 0.42 : 0.2,
-        0.55,
-        0.82
+
+        high ? 0.38 : (low ? 0.12 : 0.2),
+        0.5,
+        0.84
     );
 
     composer.addPass(bloomPass);
 
-    // ========================================
-    // PLANAR REFLECTION
-    // ========================================
-
+    // Planar reflection — high quality only.
     let planarReflection = null;
 
-    if (highQuality && road && road.geometry) {
+    if (high && road?.geometry) {
         planarReflection = new Reflector(
             road.geometry.clone(),
             {
                 clipBias: 0.002,
-                textureWidth: 384,
-                textureHeight: 384,
+                textureWidth: 256,
+                textureHeight: 256,
                 color: 0x7c8990
             }
         );
@@ -890,9 +583,7 @@ export function createGraphics({
         planarReflection.position.y = 0.031;
 
         planarReflection.material.transparent = true;
-
-        planarReflection.material.opacity = 0.14;
-
+        planarReflection.material.opacity = 0.1;
         planarReflection.material.depthWrite = false;
 
         planarReflection.renderOrder = 1;
@@ -900,54 +591,54 @@ export function createGraphics({
         scene.add(planarReflection);
     }
 
-    // ========================================
-    // UPDATE
-    // ========================================
-
     let speedAmount = 0;
-
     let disposed = false;
 
+    // Per-frame updates.
     function update(dt, data = {}) {
         if (disposed) return;
 
+        const delta = Math.min(
+            Math.max(Number(dt) || 0, 0),
+            0.05
+        );
+
         const activeCar = data.car || currentCar;
 
-        if (activeCar) {
+        if (activeCar?.position) {
             contactShadow.position.x =
                 activeCar.position.x;
 
             contactShadow.position.z =
                 activeCar.position.z;
 
-            contactShadow.rotation.z =
-                -activeCar.rotation.y;
+            if (activeCar.rotation) {
+                contactShadow.rotation.z =
+                    -activeCar.rotation.y;
+            }
+
+            const velocity = data.velocity;
 
             const speed = Math.abs(
-                data.speed ||
-                (data.velocity
-                    ? data.velocity.length()
-                    : 0)
+                Number(data.speed) ||
+                (velocity?.length?.() || 0)
             );
 
             const handbrake = !!data.handbrake;
 
-            const lateral = data.velocity
-                ? Math.abs(data.velocity.x) +
-                  Math.abs(data.velocity.z)
+            const lateral = velocity
+                ? Math.abs(velocity.x) + Math.abs(velocity.z)
                 : 0;
 
             speedAmount = THREE.MathUtils.damp(
                 speedAmount,
                 Math.min(1, speed / 58),
                 3.5,
-                dt
+                delta
             );
 
             motionBlurPass.uniforms.strength.value =
-                speedAmount * (
-                    highQuality ? 3.2 : 2.0
-                );
+                speedAmount * (high ? 2.6 : 1.5);
 
             if (
                 (handbrake && speed > 7) ||
@@ -959,61 +650,49 @@ export function createGraphics({
                     1.65
                 );
 
-                rear.applyQuaternion(
-                    activeCar.quaternion
-                );
+                rear.applyQuaternion(activeCar.quaternion);
 
-                const spawnAt =
-                    activeCar.position.clone().add(rear);
-
-                if (
-                    Math.random() <
-                    (quality === 'low' ? 0.22 : 0.42)
-                ) {
+                if (Math.random() < (low ? 0.12 : 0.25)) {
                     spawnParticle(
-                        spawnAt,
-                        data.velocity ||
-                        new THREE.Vector3()
+                        activeCar.position.clone().add(rear),
+                        velocity
                     );
                 }
             }
         }
 
-        // Particle movement.
-
+        // Update particles.
         for (let i = 0; i < particleCount; i++) {
             if (particleLife[i] <= 0) continue;
 
             particleLife[i] = Math.max(
                 0,
-                particleLife[i] - dt * 0.65
+                particleLife[i] - delta * 0.7
             );
 
             particlePositions[i * 3] +=
-                particleVelocities[i].x * dt;
+                particleVelocity[i].x * delta;
 
             particlePositions[i * 3 + 1] +=
-                particleVelocities[i].y * dt;
+                particleVelocity[i].y * delta;
 
             particlePositions[i * 3 + 2] +=
-                particleVelocities[i].z * dt;
+                particleVelocity[i].z * delta;
 
-            particleVelocities[i].multiplyScalar(
-                1 - dt * 0.7
+            particleVelocity[i].multiplyScalar(
+                Math.max(0, 1 - delta * 0.7)
             );
         }
 
         particleGeometry.attributes.position.needsUpdate = true;
 
-        particleGeometry.attributes.aLife.needsUpdate = true;
-
-        // God rays follow camera direction.
-
-        if (sun && camera) {
+        // Move god rays with camera.
+        if (sun?.position && camera) {
             rayGroup.position.copy(camera.position);
 
             rayGroup.position.add(
-                sun.position.clone()
+                sun.position
+                    .clone()
                     .normalize()
                     .multiplyScalar(72)
             );
@@ -1022,37 +701,29 @@ export function createGraphics({
         }
     }
 
-    // ========================================
-    // RENDER
-    // ========================================
-
+    // Render through the composer.
     function render() {
-        if (disposed) return;
-
-        composer.render();
+        if (!disposed) {
+            composer.render();
+        }
     }
 
-    // ========================================
-    // RESIZE
-    // ========================================
-
+    // Window resize.
     function resize(
-        width = innerWidth,
-        height = innerHeight
+        width = window.innerWidth,
+        height = window.innerHeight
     ) {
         if (disposed) return;
 
         const ratio = Math.min(
             window.devicePixelRatio || 1,
-            highQuality ? 1.5 : 1.15
+            low ? 0.8 : (high ? 1.35 : 1)
         );
 
         composer.setPixelRatio(ratio);
-
         composer.setSize(width, height);
 
         renderer.setPixelRatio(ratio);
-
         renderer.setSize(width, height);
 
         motionBlurPass.uniforms.resolution.value.set(
@@ -1061,10 +732,7 @@ export function createGraphics({
         );
     }
 
-    // ========================================
-    // CLEANUP
-    // ========================================
-
+    // Cleanup.
     function dispose() {
         if (disposed) return;
 
@@ -1073,21 +741,15 @@ export function createGraphics({
         composer.dispose();
 
         environment.dispose();
-
         asphalt.dispose();
-
         roughnessMap.dispose();
-
         shadowTexture.dispose();
-
         rayTexture.dispose();
 
         particleGeometry.dispose();
-
         particleMaterial.dispose();
 
         contactShadow.geometry.dispose();
-
         contactShadow.material.dispose();
 
         rayMaterial.dispose();
@@ -1096,20 +758,15 @@ export function createGraphics({
             scene.remove(planarReflection);
 
             planarReflection.geometry.dispose();
-
             planarReflection.material.dispose();
         }
 
-        scene.remove(contactShadow);
-
-        scene.remove(rayGroup);
-
-        scene.remove(particles);
+        scene.remove(
+            contactShadow,
+            rayGroup,
+            particles
+        );
     }
-
-    // ========================================
-    // PUBLIC API
-    // ========================================
 
     return {
         quality,
